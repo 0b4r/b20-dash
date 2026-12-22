@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#06121f">
+<title>B20 Dash</title>
+<style>
+:root{--bg:#06121f;--line:#1d3550;--text:#f2f7fc;--dim:#8ea6bf;--on:#ffd23f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:18px system-ui,sans-serif;padding:20px;max-width:480px;margin-inline:auto}
+button{font:inherit;font-weight:600;color:var(--text);background:none;border:2px solid var(--line);border-radius:12px;min-height:64px;width:100%}
+button.active{background:var(--on);border-color:var(--on);color:var(--bg)}
+button:disabled{opacity:.4}
+.battery{font-size:112px;font-weight:800;line-height:1;margin:28px 0 8px;font-variant-numeric:tabular-nums}
+.bar{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
+#fill{height:100%;width:0;background:var(--on)}
+dl{display:grid;grid-template-columns:1fr auto;gap:12px;margin:24px 0}
+dt{color:var(--dim)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.modes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:8px 0 20px}
+#status,small{color:var(--dim)}
+#debug{margin-top:20px;color:var(--dim);font-size:14px}
+#debug summary{cursor:pointer}
+#debugLog{max-height:240px;overflow:auto;margin:8px 0;padding:10px;background:#0b1b2b;border:1px solid var(--line);border-radius:8px;color:var(--text);font:12px ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<button id="connect">Connect</button>
+<p id="status" role="status">Disconnected</p>
+<div class="battery" id="battery">--%</div>
+<div class="bar"><div id="fill"></div></div>
+<dl>
+  <dt>Voltage</dt><dd id="volts">--</dd>
+  <dt>Temperature</dt><dd id="temp">--</dd>
+  <dt>Ride time</dt><dd id="time">--</dd>
+  <dt>Odometer</dt><dd id="odo">--</dd>
+</dl>
+<div>Riding mode</div>
+<div class="modes" id="modes"></div>
+<button id="light" disabled>Headlight</button>
+<p><small id="log"></small></p>
+<details id="debug">
+  <summary>Debug log</summary>
+  <pre id="debugLog" aria-live="off"></pre>
+</details>
+<script>
+const $ = id => document.getElementById(id);
+let device, rx, timer, settings, queue = Promise.resolve();
+
+const hex = s => Uint8Array.from(s.match(/../g), h => parseInt(h, 16));
+function frame(id, data) {
+  const f = [0xff, 0x55, id, data.length, ...data];
+  f.push(f.reduce((a, b) => a + b, 0) & 0xff);
+  return Uint8Array.from(f);
+}
+function logFrame(direction, bytes) {
+  const timestamp = new Date().toISOString();
+  const data = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(' ').toUpperCase();
+  $('debugLog').append(document.createTextNode(`${timestamp} ${direction} ${data}\n`));
+  $('debugLog').scrollTop = $('debugLog').scrollHeight;
+}
+// Uma escrita por vez: o Web Bluetooth recusa escritas simultâneas
+function send(bytes) {
+  queue = queue.then(async () => {
+    if (!rx) return;
+    await rx.writeValueWithoutResponse(bytes);
+    logFrame('TX', bytes);
+  }).catch(e => $('status').textContent = 'Send failed: ' + e.message);
+}
+
+function onData(e) {
+  const value = e.target.value;
+  const b = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  logFrame('RX', b);
+  if (b[0] !== 0xff || b[1] !== 0x55 || b.length !== b[3] + 5) return;
+  const sum = b.slice(0, -1).reduce((a, x) => a + x, 0) & 0xff;
+  if (sum !== b[b.length - 1]) return;
+  const id = b[2], d = b.slice(4, -1);
+  if (id === 0x31) {
+    $('battery').textContent = d[0] + '%';
+    $('fill').style.width = Math.min(d[0], 100) + '%';
+    $('volts').textContent = ((d[1] << 8 | d[2]) / 1000).toFixed(2) + ' V';
+    $('temp').textContent = d[3] + ' °C';
+  } else if (id === 0x30) {
+    const t = d[0] << 8 | d[1];
+    $('time').textContent = String(t / 60 | 0).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+    $('odo').textContent = ((d[8] << 8 | d[9]) / 1000).toFixed(1) + ' km';
+  } else if (id === 0x27) {
+    $('light').classList.toggle('active', !!(d[0] & 1));
+    $('light').disabled = false;
+  } else if (id === 0x29) {
+    settings = d;
+    [...$('modes').children].forEach((btn, i) => {
+      btn.disabled = false;
+      btn.classList.toggle('active', d[1] === i + 1);
+    });
+  }
+}
+
+function reset() {
+  clearInterval(timer);
+  rx = settings = null;
+  document.querySelectorAll('.modes button, #light').forEach(b => { b.disabled = true; b.classList.remove('active'); });
+  $('connect').textContent = 'Connect';
+  $('status').textContent = 'Disconnected';
+}
+
+$('connect').onclick = async () => {
+  if (device?.gatt.connected) return device.gatt.disconnect();
+  try {
+    if (!navigator.bluetooth) throw new Error('Open this page in Chrome over HTTPS');
+    device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'LENZOD' }], optionalServices: [0x7777] });
+    device.ongattserverdisconnected = reset;
+    $('status').textContent = 'Connecting…';
+    const service = await (await device.gatt.connect()).getPrimaryService(0x7777);
+    const tx = await service.getCharacteristic(0x8888);
+    tx.addEventListener('characteristicvaluechanged', onData);
+    await tx.startNotifications();
+    rx = await service.getCharacteristic(0x8877);
+    const hello = hex('ff55010055');
+    send(hello);
+    timer = setInterval(() => send(hello), 2000);
+    $('connect').textContent = 'Disconnect';
+    $('status').textContent = 'Connected';
+  } catch (e) {
+    device?.gatt.disconnect();
+    reset();
+    $('status').textContent = e.message;
+  }
+};
+
+// Quadros do farol copiados exatamente da captura
+$('light').onclick = () => send(hex($('light').classList.contains('active')
+  ? 'ff5527060000000050bf90' : 'ff5527060100000050bf91'));
+
+for (let m = 0; m < 5; m++) {
+  const btn = document.createElement('button');
+  btn.textContent = m;
+  btn.setAttribute('aria-label', 'Riding mode ' + m);
+  btn.onclick = () => {
+    if (!settings) return;
+    const d = [...settings];
+    d[1] = m + 1; // só o byte do modo muda
+    send(frame(0x29, d));
+  };
+  $('modes').append(btn);
+}
+reset();
+</script>
+</body>
+</html>
