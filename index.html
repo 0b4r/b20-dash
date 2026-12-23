@@ -42,6 +42,8 @@ dd{margin:4px 0 0;font-size:20px;font-variant-numeric:tabular-nums}
 #debugLog{max-height:240px;overflow:auto;padding:12px;background:var(--card);border-radius:16px;font:12px monospace;white-space:pre-wrap}
 .actions{display:flex;gap:8px;align-items:center}
 .actions button{min-height:48px;padding:0 14px}
+.toggles{display:flex;gap:8px}
+.toggles button{flex:1}
 </style>
 </head>
 <body>
@@ -60,7 +62,10 @@ dd{margin:4px 0 0;font-size:20px;font-variant-numeric:tabular-nums}
   <div><dt data-i18n="temp">Temperature</dt><dd id="temp">--</dd></div>
 </dl>
 <section class="card"><span data-i18n="mode">Riding mode</span><div class="modes" id="modes"></div></section>
-<button id="light" disabled data-i18n="light">Headlight</button>
+<div class="toggles">
+  <button id="light" disabled data-i18n="light">Headlight</button>
+  <button id="cruise" disabled data-i18n="cruise">Cruise control</button>
+</div>
 <details id="debug">
   <summary data-i18n="debug">Debug log</summary>
   <pre id="debugLog" aria-live="off"></pre>
@@ -70,10 +75,11 @@ const $ = id => document.getElementById(id);
 const TEXT = {
   en: { connect:'Connect', disconnect:'Disconnect', off:'Disconnected', connecting:'Connecting…', on:'Connected', error:'Error: ',
         battery:'Battery', trip:'Trip', time:'Ride time', odo:'Odometer', volts:'Voltage', temp:'Temperature',
-        mode:'Riding mode', light:'Headlight', debug:'Debug log', lang:'Mudar para português', theme:'Toggle dark mode' },
+        mode:'Riding mode', light:'Headlight', debug:'Debug log', lang:'Mudar para português', theme:'Toggle dark mode', cruise:'Cruise control' },
   pt: { connect:'Conectar', disconnect:'Desconectar', off:'Desconectado', connecting:'Conectando…', on:'Conectado', error:'Erro: ',
         battery:'Bateria', trip:'Viagem', time:'Tempo de uso', odo:'Odômetro', volts:'Tensão', temp:'Temperatura',
-        mode:'Modo de condução', light:'Farol', debug:'Log de depuração', lang:'Switch to English', theme:'Alternar modo escuro' }
+        mode:'Modo de condução', light:'Farol', debug:'Log de depuração', lang:'Switch to English', theme:'Alternar modo escuro', cruise:'Piloto automático'
+      }
 };
 // localStorage pode estar bloqueado, então protege leitura e escrita
 const load = k => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -150,6 +156,8 @@ function onData(e) {
       btn.disabled = false;
       btn.classList.toggle('active', d[1] === i + 1);
     });
+    $('cruise').disabled = false;
+    $('cruise').classList.toggle('active', d[6] === 2);
   }
 }
 
@@ -164,7 +172,7 @@ function reset() {
   gauge(0);
   clearInterval(timer);
   rx = settings = null;
-  document.querySelectorAll('.modes button, #light').forEach(b => { b.disabled = true; b.classList.remove('active'); });
+  document.querySelectorAll('.modes button, #light, #cruise').forEach(b => { b.disabled = true; b.classList.remove('active'); });
   label('connect', 'connect');
   label('status', 'off');
 }
@@ -196,7 +204,14 @@ $('connect').onclick = async () => {
 // Quadros do farol copiados exatamente da captura
 $('light').onclick = () => send(hex($('light').classList.contains('active')
   ? 'ff5527060000000050bf90' : 'ff5527060100000050bf91'));
-
+$('cruise').onclick = () => {
+  if (!settings) return;
+  const d = [...settings];
+  d[6] = d[6] === 2 ? 1 : 2;
+  settings = Uint8Array.from(d);
+  $('cruise').classList.toggle('active', d[6] === 2);
+  send(frame(0x29, d));
+};
 for (let m = 0; m < 5; m++) {
   const btn = document.createElement('button');
   btn.textContent = m;
