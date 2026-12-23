@@ -92,8 +92,7 @@ function label(id, key) {
   $(id).textContent = TEXT[lang][key];
 }
 function showError(message) {
-  delete $('status').dataset.i18n;
-  $('status').textContent = TEXT[lang].error + message;
+  alert(TEXT[lang].error + message);
 }
 function apply() {
   document.documentElement.lang = lang === 'pt' ? 'pt-BR' : 'en';
@@ -104,7 +103,7 @@ function apply() {
   $('theme').textContent = theme === 'dark' ? '☀️' : '🌙';
   for (const id of ['lang', 'theme']) $(id).setAttribute('aria-label', TEXT[lang][id]);
 }
-let device, rx, timer, settings, queue = Promise.resolve();
+let device, rx, timer, settings, queue = Promise.resolve(), sendFailed = false;
 
 const hex = s => Uint8Array.from(s.match(/../g), h => parseInt(h, 16));
 function frame(id, data) {
@@ -125,7 +124,10 @@ function send(bytes) {
     if (!rx) return;
     await rx.writeValueWithoutResponse(bytes);
     logFrame('TX', bytes);
-  }).catch(e => showError(e.message));
+  }).catch(e => {
+    // um único alerta de envio por conexão
+    if (!sendFailed) { sendFailed = true; showError(e.message); }
+  });
 }
 
 function onData(e) {
@@ -184,6 +186,7 @@ $('connect').onclick = async () => {
     device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'LENZOD' }], optionalServices: [0x7777] });
     device.ongattserverdisconnected = reset;
     label('status', 'connecting');
+    sendFailed = false;
     const service = await (await device.gatt.connect()).getPrimaryService(0x7777);
     const tx = await service.getCharacteristic(0x8888);
     tx.addEventListener('characteristicvaluechanged', onData);
@@ -197,7 +200,7 @@ $('connect').onclick = async () => {
   } catch (e) {
     device?.gatt.disconnect();
     reset();
-    showError(e.message);
+    if (e.name !== 'NotFoundError') showError(e.message);
   }
 };
 
@@ -207,7 +210,7 @@ $('light').onclick = () => send(hex($('light').classList.contains('active')
 $('cruise').onclick = () => {
   if (!settings) return;
   const d = [...settings];
-  d[6] = d[6] === 2 ? 1 : 2;
+  d[6] = d[6] === 2 ? 0 : 2; // 02 = ligado, 00 = desligado
   settings = Uint8Array.from(d);
   $('cruise').classList.toggle('active', d[6] === 2);
   send(frame(0x29, d));
@@ -220,6 +223,7 @@ for (let m = 0; m < 5; m++) {
     if (!settings) return;
     const d = [...settings];
     d[1] = m + 1; // só o byte do modo muda
+    settings = Uint8Array.from(d);
     send(frame(0x29, d));
   };
   $('modes').append(btn);
