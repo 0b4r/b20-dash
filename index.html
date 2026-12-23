@@ -3,50 +3,101 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#06121f">
+<meta name="theme-color" content="#101319">
 <title>B20 Dash</title>
 <style>
-:root{--bg:#06121f;--line:#1d3550;--text:#f2f7fc;--dim:#8ea6bf;--on:#ffd23f}
+:root{color-scheme:light;--bg:#f8f9ff;--card:#eaeef8;--on:#181c23;--dim:#43474f;--pri:#2f5fa8;--onpri:#fff;--ton:#d6e3ff;--onton:#001b3e}
+html[data-theme=dark]{color-scheme:dark;--bg:#101319;--card:#1c2027;--on:#e1e2ea;--dim:#c3c6d0;--pri:#a9c7ff;--onpri:#08305f;--ton:#264777;--onton:#d6e3ff}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:18px system-ui,sans-serif;padding:20px;max-width:480px;margin-inline:auto}
-button{font:inherit;font-weight:600;color:var(--text);background:none;border:2px solid var(--line);border-radius:12px;min-height:64px;width:100%}
-button.active{background:var(--on);border-color:var(--on);color:var(--bg)}
+body{margin:0 auto;max-width:440px;padding:16px;background:var(--bg);color:var(--on);font:16px Roboto,system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:22px;font-weight:500;margin:0}
+#status{margin:0;color:var(--dim);font-size:14px}
+button{font:inherit;font-weight:500;border:0;border-radius:28px;min-height:56px;padding:0 24px;background:var(--card);color:var(--on)}
+button.active{background:var(--pri);color:var(--onpri);border-radius:16px}
 button:disabled{opacity:.4}
-.battery{font-size:112px;font-weight:800;line-height:1;margin:28px 0 8px;font-variant-numeric:tabular-nums}
-.bar{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
-#fill{height:100%;width:0;background:var(--on)}
-dl{display:grid;grid-template-columns:1fr auto;gap:12px;margin:24px 0}
-dt{color:var(--dim)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
-.modes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:8px 0 20px}
-#status,small{color:var(--dim)}
+#connect{background:var(--ton);color:var(--onton)}
+.gauge{position:relative;margin:20px 0 12px}
+.gauge svg{display:block;width:100%}
+.gauge path{fill:none;stroke-width:18;stroke-linecap:round}
+.track{stroke:var(--card)}
+#arc{stroke:var(--pri);stroke-dasharray:0 100;opacity:0;transition:stroke-dasharray .25s}
+.read{position:absolute;inset:auto 0 0;text-align:center;color:var(--dim)}
+#speed{display:block;font-size:88px;line-height:1;color:var(--on);font-variant-numeric:tabular-nums}
+.card{background:var(--card);border-radius:24px;padding:16px;margin:12px 0}
+.row{display:flex;justify-content:space-between;align-items:baseline}
+#battery{font-size:32px}
+.bar{height:12px;border-radius:6px;background:var(--bg);overflow:hidden;margin-top:10px}
+#fill{height:100%;width:0;background:var(--pri)}
+dl{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:0}
+dl div{grid-column:span 2;background:var(--card);border-radius:20px;padding:12px}
+dl div:nth-child(n+4){grid-column:span 3}
+dt{color:var(--dim);font-size:13px}
+dd{margin:4px 0 0;font-size:20px;font-variant-numeric:tabular-nums}
+.modes{display:flex;gap:4px;margin-top:10px}
+.modes button{flex:1;padding:0;background:var(--bg)}
+.modes button.active{background:var(--pri)}
+#light{width:100%}
 #debug{margin-top:20px;color:var(--dim);font-size:14px}
-#debug summary{cursor:pointer}
-#debugLog{max-height:240px;overflow:auto;margin:8px 0;padding:10px;background:#0b1b2b;border:1px solid var(--line);border-radius:8px;color:var(--text);font:12px ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#debugLog{max-height:240px;overflow:auto;padding:12px;background:var(--card);border-radius:16px;font:12px monospace;white-space:pre-wrap}
+.actions{display:flex;gap:8px;align-items:center}
+.actions button{min-height:48px;padding:0 14px}
 </style>
 </head>
 <body>
-<button id="connect">Connect</button>
-<p id="status" role="status">Disconnected</p>
-<div class="battery"><span id="speed">0</span><small>km/h</small></div>
-<div class="battery" id="battery">--%</div>
-<div class="bar"><div id="fill"></div></div>
+<header><div><h1>B20 Dash</h1><p id="status" role="status" data-i18n="off">Disconnected</p></div><div class="actions"><button id="lang"></button><button id="theme"></button></div></header>
+<button id="connect" style="width:100%;margin-top:12px" data-i18n="connect">Connect</button>
+<div class="gauge">
+  <svg viewBox="0 0 220 125" aria-hidden="true"><path class="track" d="M15 110A95 95 0 0 1 205 110"/><path id="arc" pathLength="100" d="M15 110A95 95 0 0 1 205 110"/></svg>
+  <div class="read"><span id="speed">0</span>km/h</div>
+</div>
+<section class="card"><div class="row"><span data-i18n="battery">Battery</span><span id="battery">--%</span></div><div class="bar"><div id="fill"></div></div></section>
 <dl>
-  <dt>Voltage</dt><dd id="volts">--</dd>
-  <dt>Temperature</dt><dd id="temp">--</dd>
-  <dt>Ride time</dt><dd id="time">--</dd>
-  <dt>Odometer</dt><dd id="odo">--</dd>
-  <dt>Trip</dt><dd id="trip">--</dd>
+  <div><dt data-i18n="trip">Trip</dt><dd id="trip">--</dd></div>
+  <div><dt data-i18n="time">Ride time</dt><dd id="time">--</dd></div>
+  <div><dt data-i18n="odo">Odometer</dt><dd id="odo">--</dd></div>
+  <div><dt data-i18n="volts">Voltage</dt><dd id="volts">--</dd></div>
+  <div><dt data-i18n="temp">Temperature</dt><dd id="temp">--</dd></div>
 </dl>
-<div>Riding mode</div>
-<div class="modes" id="modes"></div>
-<button id="light" disabled>Headlight</button>
-<p><small id="log"></small></p>
+<section class="card"><span data-i18n="mode">Riding mode</span><div class="modes" id="modes"></div></section>
+<button id="light" disabled data-i18n="light">Headlight</button>
 <details id="debug">
-  <summary>Debug log</summary>
+  <summary data-i18n="debug">Debug log</summary>
   <pre id="debugLog" aria-live="off"></pre>
 </details>
 <script>
 const $ = id => document.getElementById(id);
+const TEXT = {
+  en: { connect:'Connect', disconnect:'Disconnect', off:'Disconnected', connecting:'Connecting…', on:'Connected', error:'Error: ',
+        battery:'Battery', trip:'Trip', time:'Ride time', odo:'Odometer', volts:'Voltage', temp:'Temperature',
+        mode:'Riding mode', light:'Headlight', debug:'Debug log', lang:'Mudar para português', theme:'Toggle dark mode' },
+  pt: { connect:'Conectar', disconnect:'Desconectar', off:'Desconectado', connecting:'Conectando…', on:'Conectado', error:'Erro: ',
+        battery:'Bateria', trip:'Viagem', time:'Tempo de uso', odo:'Odômetro', volts:'Tensão', temp:'Temperatura',
+        mode:'Modo de condução', light:'Farol', debug:'Log de depuração', lang:'Switch to English', theme:'Alternar modo escuro' }
+};
+// localStorage pode estar bloqueado, então protege leitura e escrita
+const load = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+let lang = load('lang') || (navigator.language.startsWith('pt') ? 'pt' : 'en');
+let theme = load('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+
+function label(id, key) {
+  $(id).dataset.i18n = key;
+  $(id).textContent = TEXT[lang][key];
+}
+function showError(message) {
+  delete $('status').dataset.i18n;
+  $('status').textContent = TEXT[lang].error + message;
+}
+function apply() {
+  document.documentElement.lang = lang === 'pt' ? 'pt-BR' : 'en';
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name=theme-color]').content = theme === 'dark' ? '#101319' : '#f8f9ff';
+  document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = TEXT[lang][el.dataset.i18n]);
+  $('lang').textContent = '🌐 ' + lang.toUpperCase();
+  $('theme').textContent = theme === 'dark' ? '☀️' : '🌙';
+  for (const id of ['lang', 'theme']) $(id).setAttribute('aria-label', TEXT[lang][id]);
+}
 let device, rx, timer, settings, queue = Promise.resolve();
 
 const hex = s => Uint8Array.from(s.match(/../g), h => parseInt(h, 16));
@@ -59,6 +110,7 @@ function logFrame(direction, bytes) {
   const timestamp = new Date().toISOString();
   const data = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(' ').toUpperCase();
   $('debugLog').append(document.createTextNode(`${timestamp} ${direction} ${data}\n`));
+  while ($('debugLog').childNodes.length > 500) $('debugLog').firstChild.remove();
   $('debugLog').scrollTop = $('debugLog').scrollHeight;
 }
 // Uma escrita por vez: o Web Bluetooth recusa escritas simultâneas
@@ -67,7 +119,7 @@ function send(bytes) {
     if (!rx) return;
     await rx.writeValueWithoutResponse(bytes);
     logFrame('TX', bytes);
-  }).catch(e => $('status').textContent = 'Send failed: ' + e.message);
+  }).catch(e => showError(e.message));
 }
 
 function onData(e) {
@@ -83,7 +135,7 @@ function onData(e) {
     $('fill').style.width = Math.min(d[0], 100) + '%';
     $('volts').textContent = ((d[1] << 8 | d[2]) / 1000).toFixed(2) + ' V';
     $('temp').textContent = d[3] + ' °C';
-    $('speed').textContent = Math.round(d[4] << 8 | d[5] / 1000);
+    gauge((d[4] << 8 | d[5]) / 1000);
   } else if (id === 0x30) {
     const t = d[0] << 8 | d[1];
     $('time').textContent = String(t / 60 | 0).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
@@ -101,12 +153,20 @@ function onData(e) {
   }
 }
 
+// Arco cheio em 32 km/h
+function gauge(v) {
+  $('speed').textContent = Math.round(v);
+  $('arc').style.strokeDasharray = Math.min(v / 32 * 100, 100) + ' 100';
+  $('arc').style.opacity = v > 0.5 ? 1 : 0;
+}
+
 function reset() {
+  gauge(0);
   clearInterval(timer);
   rx = settings = null;
   document.querySelectorAll('.modes button, #light').forEach(b => { b.disabled = true; b.classList.remove('active'); });
-  $('connect').textContent = 'Connect';
-  $('status').textContent = 'Disconnected';
+  label('connect', 'connect');
+  label('status', 'off');
 }
 
 $('connect').onclick = async () => {
@@ -115,7 +175,7 @@ $('connect').onclick = async () => {
     if (!navigator.bluetooth) throw new Error('Open this page in Chrome over HTTPS');
     device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'LENZOD' }], optionalServices: [0x7777] });
     device.ongattserverdisconnected = reset;
-    $('status').textContent = 'Connecting…';
+    label('status', 'connecting');
     const service = await (await device.gatt.connect()).getPrimaryService(0x7777);
     const tx = await service.getCharacteristic(0x8888);
     tx.addEventListener('characteristicvaluechanged', onData);
@@ -124,12 +184,12 @@ $('connect').onclick = async () => {
     const hello = hex('ff55010055');
     send(hello);
     timer = setInterval(() => send(hello), 2000);
-    $('connect').textContent = 'Disconnect';
-    $('status').textContent = 'Connected';
+    label('connect', 'disconnect');
+    label('status', 'on');
   } catch (e) {
     device?.gatt.disconnect();
     reset();
-    $('status').textContent = e.message;
+    showError(e.message);
   }
 };
 
@@ -149,7 +209,10 @@ for (let m = 0; m < 5; m++) {
   };
   $('modes').append(btn);
 }
+$('lang').onclick = () => { lang = lang === 'pt' ? 'en' : 'pt'; save('lang', lang); apply(); };
+$('theme').onclick = () => { theme = theme === 'dark' ? 'light' : 'dark'; save('theme', theme); apply(); };
 reset();
+apply();
 </script>
 </body>
 </html>
